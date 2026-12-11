@@ -687,6 +687,28 @@ button:active { transform: scale(.985); }
   }
 
   #mapWrap { order: -1; height: 40vh; min-height: 260px; }
-  #panel { max-height: none; border-right: none; border-top: 1px solid var(--line); }
+  #panel {
+    max-height: none;
+    border-right: none;
+    border-top: 1px solid var(--line);
+    padding-bottom: 108px;
+  }
   .list { max-height: none; }
+
+  /* 窄屏下抽签栏常驻底部，不然列表几百条要滚到底才能抽 */
+  .dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 10px 16px 14px;
+    padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+    background: #f7f2ea;
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -10px 24px rgba(36, 31, 28, .08);
+    z-index: 40;
+  }
+
+  .dock .draw-box { max-height: 46vh; overflow-y: auto; }
 }
