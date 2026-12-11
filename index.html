@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>今天吃啥 · 周边餐馆抽签</title>
+<link rel="stylesheet" href="styles.css?v=4" />
+<script src="config.js"></script>
+<script>
+(function () {
+  var cfg = window.FOODMAP_CONFIG;
+
+  // 没有本地配置时给个明确提示，而不是白屏
+  if (!cfg || !cfg.amapKey) {
+    document.addEventListener('DOMContentLoaded', function () {
+      var tip = document.getElementById('bootError');
+      if (tip) tip.hidden = false;
+    });
+    return;
+  }
+
+  window._AMapSecurityConfig = { securityJsCode: cfg.amapSecret || '' };
+
+  // 先等高德 SDK 就绪，再注入 app.js，避免 AMap 还没到就跑初始化
+  var sdk = document.createElement('script');
+  sdk.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(cfg.amapKey) +
+    '&plugin=AMap.Geocoder,AMap.PlaceSearch,AMap.AutoComplete';
+  sdk.onload = function () {
+    var app = document.createElement('script');
+    app.src = 'app.js?v=4';
+    document.body.appendChild(app);
+  };
+  sdk.onerror = function () {
+    var tip = document.getElementById('bootError');
+    if (tip) {
+      tip.hidden = false;
+      tip.textContent = '高德 JS API 加载失败，检查一下 key 是否正确、域名是否在白名单里。';
+    }
+  };
+  document.head.appendChild(sdk);
+})();
+</script>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <header class="brand">
+      <h1>今天吃啥</h1>
+      <p class="brand-sub">圈定范围 · 筛出候选 · 抽签决定</p>
+    </header>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>起搜范围</h2>
+      </div>
+
+      <div class="field place-field">
+        <label for="placeInput">地点</label>
+        <input id="placeInput" type="text" autocomplete="off" placeholder="例如：五道口 / 杭州西湖文化广场" />
+        <div id="placeSuggest" class="suggest" hidden></div>
+      </div>
+
+      <div class="field">
+        <label for="radiusInput">半径（km）</label>
+        <input id="radiusInput" type="number" value="1" min="0.1" max="50" step="0.1" />
+      </div>
+
+      <button id="searchBtn" type="button" class="primary">搜索周边餐馆</button>
+      <p id="searchHint" class="hint">输入地点和半径，半径 1 km 差不多是步行 12 分钟的距离。</p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>筛选条件</h2>
+        <button id="resetBtn" class="ghost" type="button">重置</button>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label>评分</label>
+          <span class="rng-val" id="ratingVal">不限</span>
+        </div>
+        <div class="rng" id="ratingRange">
+          <div class="rng-track"><div class="rng-fill"></div></div>
+          <input type="range" class="rng-min" min="0" max="5" step="0.1" value="0" aria-label="最低评分" />
+          <input type="range" class="rng-max" min="0" max="5" step="0.1" value="5" aria-label="最高评分" />
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-head">
+          <label>人均（元）</label>
+          <span class="rng-val" id="costVal">不限</span>
+        </div>
+        <div class="rng" id="costRange">
+          <div class="rng-track"><div class="rng-fill"></div></div>
+          <input type="range" class="rng-min" min="0" max="500" step="5" value="0" aria-label="最低人均" />
+          <input type="range" class="rng-max" min="0" max="500" step="5" value="500" aria-label="最高人均" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label>菜系 <span class="muted">（可多选，来自高德门店分类）</span></label>
+        <div class="chips" id="cuisineChips">
+          <span class="muted">搜索后出现</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>其他</label>
+        <label class="switch">
+          <input id="parkingOnly" type="checkbox" />
+          <span>仅看可停车 <i class="muted">（门店标签含“停车/车位”）</i></span>
+        </label>
+        <label class="switch">
+          <input id="groupOnly" type="checkbox" />
+          <span>仅看有团购</span>
+        </label>
+        <p class="hint tiny" id="groupNote">高德只返回「有无团购」；具体的团购人数要美团开放平台签名接口（需 appKey / secret，暂未接入）。</p>
+      </div>
+
+      <div class="field">
+        <label for="keywordInput">关键词 <span class="muted">（会拿这个词向高德重新检索一遍）</span></label>
+        <input id="keywordInput" type="text" placeholder="奶茶 / 烧烤 / 日料…" />
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>候选清单 <span id="countBadge" class="badge">0</span></h2>
+        <select id="sortSelect" class="sort">
+          <option value="rating">评分优先</option>
+          <option value="distance">距离优先</option>
+          <option value="cost">人均从低到高</option>
+        </select>
+      </div>
+
+      <ul id="list" class="list"></ul>
+      <p id="emptyTip" class="hint">还没有候选，先在上面搜索一下吧。</p>
+    </section>
+
+    <div class="dock">
+      <div id="drawBox" class="draw-box" hidden></div>
+      <button id="drawBtn" class="primary draw" type="button">抽 签</button>
+    </div>
+
+    <footer class="foot">
+      数据来源：高德地图 POI（评分 / 人均为高德门店数据，缺失时显示 —）。
+    </footer>
+  </aside>
+
+  <main id="mapWrap">
+    <div id="map"></div>
+  </main>
+
+  <div id="loader" class="loader" hidden>
+    <div class="loader-card">
+      <p class="loader-title">正在抓取周边的店…</p>
+      <p id="loaderStatus" class="loader-status">正在定位</p>
+      <canvas id="gameCanvas" width="420" height="170"></canvas>
+      <p class="loader-tip">按空格或点一下起跳 · 撞到就重来</p>
+    </div>
+  </div>
+
+  <div id="bootError" class="boot-error" hidden>
+    没读到高德配置：请把 <code>config.example.js</code> 复制成 <code>config.js</code>，填上自己的 JS API key 和密钥。
+  </div>
+</div>
+</body>
+</html>
